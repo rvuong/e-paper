@@ -72,6 +72,24 @@ struct Wrapped<T> {
     value: T,
 }
 
+/// A value PRIM sends either wrapped like the others or as is: since late
+/// 2026, `ServiceStatus` comes as a plain string (guide 17).
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum WrappedOrPlain<T> {
+    Wrapped(Wrapped<T>),
+    Plain(T),
+}
+
+impl<T> WrappedOrPlain<T> {
+    fn value(self) -> T {
+        match self {
+            WrappedOrPlain::Wrapped(wrapped) => wrapped.value,
+            WrappedOrPlain::Plain(value) => value,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Body {
@@ -124,7 +142,7 @@ struct Call {
 #[serde(rename_all = "PascalCase")]
 struct ServiceException {
     line_ref: Wrapped<String>,
-    service_status: Wrapped<String>,
+    service_status: WrappedOrPlain<String>,
 }
 
 fn selected(direction: Direction, line: &str, destination: &str) -> bool {
@@ -164,7 +182,7 @@ pub fn parse(body: &str, direction: Direction) -> Result<Answer, String> {
             });
         }
         for exception in delivery.service_exception {
-            let status = match exception.service_status.value.as_str() {
+            let status = match exception.service_status.value().as_str() {
                 "afterLastJourney" => ServiceStatus::AfterLastJourney,
                 "beforeFirstJourney" => ServiceStatus::BeforeFirstJourney,
                 _ => continue,
@@ -237,6 +255,10 @@ mod tests {
     const ANTONY_BEFORE_FIRST: &str =
         include_str!("../tests/fixtures/prim/antony-20261014-0410.json");
     const RUNGIS_EVENING: &str = include_str!("../tests/fixtures/prim/rungis-20261013-2040.json");
+    // Derived from RUNGIS_EVENING: `ServiceStatus` as a plain string, the
+    // form PRIM sends since late 2026 (guide 17).
+    const RUNGIS_EVENING_PLAIN: &str =
+        include_str!("../tests/fixtures/prim/rungis-20261013-2040-plain-status.json");
     const RUNGIS_SAINT_MARC: &str =
         include_str!("../tests/fixtures/prim/rungis-20261014-0645.json");
     const RUNGIS_GONE: &str = include_str!("../tests/fixtures/prim/rungis-20261014-0730.json");
@@ -335,6 +357,16 @@ mod tests {
                 .contains(&(LINE_297.to_string(), ServiceStatus::BeforeFirstJourney))
         );
         assert_eq!(lines(&answer), [LINE_401; 6]);
+    }
+
+    #[test]
+    fn plain_service_status_is_read() {
+        let answer = parse(RUNGIS_EVENING_PLAIN, Direction::Rungis).unwrap();
+        assert!(answer.departures.is_empty());
+        assert_eq!(
+            answer.statuses,
+            [(LINE_319.to_string(), ServiceStatus::AfterLastJourney)]
+        );
     }
 
     #[test]
@@ -490,6 +522,12 @@ mod tests {
     #[test]
     fn service_over_gives_the_moon() {
         let answer = parse(RUNGIS_EVENING, Direction::Rungis).unwrap();
+        assert_eq!(block(&answer, 0, at("2026-10-13T18:40:00Z")), Block::Moon);
+    }
+
+    #[test]
+    fn plain_service_status_gives_the_moon() {
+        let answer = parse(RUNGIS_EVENING_PLAIN, Direction::Rungis).unwrap();
         assert_eq!(block(&answer, 0, at("2026-10-13T18:40:00Z")), Block::Moon);
     }
 
