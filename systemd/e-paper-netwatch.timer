@@ -1,0 +1,10 @@
+[Unit]
+Description=Household e-paper dashboard: network check every minute
+
+[Timer]
+# Half a minute after the dashboard cycle, so they do not run together.
+OnCalendar=*:*:30
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

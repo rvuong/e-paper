@@ -1,0 +1,8 @@
+[Unit]
+Description=Household e-paper dashboard: reboot when the Freebox stays unreachable
+
+[Service]
+Type=oneshot
+# Root: it reboots the Pi. See the script and guide 18.
+ExecStart=/usr/local/sbin/e-paper-netwatch
+TimeoutStartSec=30

@@ -13,17 +13,21 @@ help: ## List the available targets
 build: ## Cross-compile the release binary for the Pi
 	cargo zigbuild --release --target $(TARGET)
 
-deploy: build ## Build, copy the binary and units to the Pi, restart the timer
-	scp $(BINARY) systemd/e-paper.service systemd/e-paper.timer $(PI):/tmp/
-	ssh $(PI) 'sudo install -m 755 /tmp/e-paper /usr/local/bin/e-paper \
-		&& sudo install -m 644 /tmp/e-paper.service /tmp/e-paper.timer /etc/systemd/system/ \
-		&& rm /tmp/e-paper /tmp/e-paper.service /tmp/e-paper.timer \
-		&& sudo systemctl daemon-reload \
-		&& sudo systemctl enable --now e-paper.timer'
+UNITS := systemd/e-paper.service systemd/e-paper.timer \
+	systemd/e-paper-netwatch.service systemd/e-paper-netwatch.timer
 
-status: ## Show the timer and the last cycle on the Pi
+deploy: build ## Build, copy the binary, the watchdog and units to the Pi, restart the timers
+	scp $(BINARY) systemd/e-paper-netwatch.sh $(UNITS) $(PI):/tmp/
+	ssh $(PI) 'sudo install -m 755 /tmp/e-paper /usr/local/bin/e-paper \
+		&& sudo install -m 755 /tmp/e-paper-netwatch.sh /usr/local/sbin/e-paper-netwatch \
+		&& sudo install -m 644 $(addprefix /tmp/,$(notdir $(UNITS))) /etc/systemd/system/ \
+		&& rm /tmp/e-paper /tmp/e-paper-netwatch.sh $(addprefix /tmp/,$(notdir $(UNITS))) \
+		&& sudo systemctl daemon-reload \
+		&& sudo systemctl enable --now e-paper.timer e-paper-netwatch.timer'
+
+status: ## Show the timers and the last cycle on the Pi
 	@# `systemctl status` exits with 3 when the service is inactive, as it is between cycles.
-	ssh $(PI) 'systemctl list-timers e-paper.timer; systemctl status e-paper.service --no-pager || true'
+	ssh $(PI) 'systemctl list-timers "e-paper*"; systemctl status e-paper.service --no-pager || true'
 
 logs: ## Show the last 50 log lines of the service
 	ssh $(PI) 'journalctl -u e-paper.service -n 50 --no-pager'
